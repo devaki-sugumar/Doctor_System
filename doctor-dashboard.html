@@ -1,0 +1,403 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Doctor Dashboard</title>
+<style>
+body{font-family:Arial,sans-serif;background:#f1f5f9;margin:0;padding:24px}
+.wrap{max-width:1150px;margin:auto}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;gap:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.card{background:#fff;padding:20px;border-radius:18px;box-shadow:0 8px 24px rgba(0,0,0,.06)}
+.full{grid-column:1 / -1}
+input,button,textarea,select{width:100%;padding:12px;margin:8px 0;border-radius:10px;font-size:15px;box-sizing:border-box}
+input,textarea,select{border:1px solid #cbd5e1}
+button{border:none;background:#2563eb;color:#fff;cursor:pointer}
+button:hover{background:#1d4ed8}
+.secondary{background:#64748b}
+.secondary:hover{background:#475569}
+.danger{background:#dc2626}
+.danger:hover{background:#b91c1c}
+.success{background:#16a34a}
+.success:hover{background:#15803d}
+.appointment{border:1px solid #ddd;padding:12px;margin-top:10px;border-radius:12px;background:#fafafa}
+.small{font-size:14px;color:#475569}
+.tabbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.badge{display:inline-block;padding:4px 8px;border-radius:999px;font-size:12px;color:#fff}
+.Waiting{background:#eab308}
+.InProgress{background:#3b82f6}
+.Completed{background:#16a34a}
+.Rescheduled{background:#7c3aed}
+.Cancelled{background:#dc2626}
+@media (max-width:900px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+    <div class="top">
+        <div>
+            <h2>Doctor Dashboard</h2>
+            <div id="welcome" class="small"></div>
+        </div>
+        <button style="max-width:140px" class="secondary" onclick="logout()">Logout</button>
+    </div>
+
+    <div class="grid">
+        <div class="card">
+            <h3>Add Availability</h3>
+            <select id="day">
+                <option value="">Select Day</option>
+                <option>All Days</option>
+                <option>Monday</option>
+                <option>Tuesday</option>
+                <option>Wednesday</option>
+                <option>Thursday</option>
+                <option>Friday</option>
+                <option>Saturday</option>
+                <option>Sunday</option>
+            </select>
+            <input type="time" id="fromTime">
+            <input type="time" id="toTime">
+            <input type="number" id="speed" placeholder="Consultation speed in minutes">
+            <button onclick="addAvailability()">Add Availability</button>
+
+            <h3>Block One Particular Date</h3>
+            <input type="date" id="blockDate">
+            <button class="danger" onclick="blockOneDate()">Cancel That Day Only</button>
+
+            <div id="availabilityList"></div>
+        </div>
+
+        <div class="card">
+            <h3>Queue Control</h3>
+            <button onclick="moveNext()">Move To Next Patient</button>
+            <div id="queuePreview"></div>
+        </div>
+
+        <div class="card full">
+            <h3>Patient History Search</h3>
+            <input type="text" id="historyPatientName" placeholder="Enter patient name">
+            <button onclick="searchPatientHistory()">Search History</button>
+            <div id="historySearchResults"></div>
+        </div>
+
+        <div class="card full">
+            <h3>My Patients</h3>
+
+            <div class="tabbar">
+                <button id="activeTabBtn" class="success" style="max-width:180px" onclick="showDoctorTab('active')">Waiting / Active</button>
+                <button id="completedTabBtn" class="secondary" style="max-width:180px" onclick="showDoctorTab('completed')">Completed</button>
+            </div>
+
+            <div id="appointments"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+const API = "http://localhost:3000";
+const user = JSON.parse(localStorage.getItem("user"));
+let doctorAppointmentsData = [];
+let doctorTab = "active";
+
+if (!user || user.role !== "doctor") {
+    window.location.href = "doctor-login.html";
+}
+
+document.getElementById("welcome").innerText =
+    `Welcome, Dr. ${user.name} | ${(user.specialization || []).join(", ")} | ${user.email}`;
+
+function logout() {
+    localStorage.removeItem("user");
+    window.location.href = "doctor-login.html";
+}
+
+function badgeClass(status) {
+    return status.replace(/\s/g, '');
+}
+
+function convertAmpmTo24(time12) {
+    const [time, modifier] = time12.split(' ');
+    let [hours, minutes] = time.split(':');
+    hours = parseInt(hours, 10);
+    if (modifier === 'PM' && hours < 12) hours += 12;
+    if (modifier === 'AM' && hours === 12) hours = 0;
+    return `${String(hours).padStart(2, '0')}:${minutes}`;
+}
+
+function showDoctorTab(tab) {
+    doctorTab = tab;
+
+    document.getElementById("activeTabBtn").className = tab === "active" ? "success" : "secondary";
+    document.getElementById("completedTabBtn").className = tab === "completed" ? "success" : "secondary";
+
+    renderDoctorAppointments();
+}
+
+function loadDoctorAppointments() {
+    fetch(API + "/appointments/doctor/" + user._id)
+    .then(res => res.json())
+    .then(data => {
+        doctorAppointmentsData = data;
+        renderDoctorAppointments();
+    });
+}
+
+function renderDoctorAppointments() {
+    const box = document.getElementById("appointments");
+    box.innerHTML = "";
+
+    let filtered = [];
+
+    if (doctorTab === "active") {
+        filtered = doctorAppointmentsData.filter(app =>
+            app.status === "Waiting" || app.status === "In Progress" || app.status === "Rescheduled"
+        );
+    } else {
+        filtered = doctorAppointmentsData.filter(app => app.status === "Completed");
+    }
+
+    if (!filtered.length) {
+        box.innerHTML = doctorTab === "active"
+            ? "<p>No waiting or active patients.</p>"
+            : "<p>No completed patients.</p>";
+        return;
+    }
+
+    filtered.forEach(app => {
+        if (doctorTab === "active") {
+            box.innerHTML += `
+                <div class="appointment">
+                    <strong>Token:</strong> ${app.tokenNumber}<br>
+                    <strong>Patient:</strong> ${app.patientName}<br>
+                    <strong>Reason:</strong> ${app.reasonForVisit}<br>
+                    <strong>Date:</strong> ${app.date}<br>
+                    <strong>Time:</strong> ${app.time}<br>
+                    <strong>Status:</strong> <span class="badge ${badgeClass(app.status)}">${app.status}</span><br>
+
+                    <strong>History:</strong><br>
+                    <textarea id="history-${app._id}" placeholder="Enter patient history or notes">${app.historyNotes || ''}</textarea>
+                    <button onclick="saveHistory('${app._id}')">Save History</button>
+
+                    <input type="date" id="revisit-date-${app._id}" onchange="loadRevisitSlots('${app._id}', '${app.doctorId}')">
+                    <select id="revisit-slot-${app._id}">
+                        <option value="">Select Revisit Slot</option>
+                    </select>
+                    <button class="success" onclick="scheduleRevisit('${app._id}')">Schedule Revisit</button>
+                </div>
+            `;
+        } else {
+            box.innerHTML += `
+                <div class="appointment">
+                    <strong>Patient:</strong> ${app.patientName}<br>
+                    <strong>Reason:</strong> ${app.reasonForVisit}<br>
+                    <strong>Date:</strong> ${app.date}<br>
+                    <strong>Time:</strong> ${app.time}<br>
+                    <strong>Status:</strong> <span class="badge ${badgeClass(app.status)}">${app.status}</span><br>
+                    <strong>History Notes:</strong> ${app.historyNotes || "No notes"}
+                </div>
+            `;
+        }
+    });
+}
+
+function searchPatientHistory() {
+    const name = document.getElementById("historyPatientName").value.trim();
+    const box = document.getElementById("historySearchResults");
+
+    if (!name) {
+        alert("Enter patient name");
+        return;
+    }
+
+    fetch(API + "/appointments/doctor/history-search/" + user._id + "?name=" + encodeURIComponent(name))
+    .then(res => res.json())
+    .then(data => {
+        box.innerHTML = "";
+
+        if (!Array.isArray(data) || !data.length) {
+            box.innerHTML = "<p>No history found for this patient.</p>";
+            return;
+        }
+
+        data.forEach(app => {
+            box.innerHTML += `
+                <div class="appointment">
+                    <strong>Patient:</strong> ${app.patientName}<br>
+                    <strong>Reason:</strong> ${app.reasonForVisit}<br>
+                    <strong>Date:</strong> ${app.date}<br>
+                    <strong>Time:</strong> ${app.time}<br>
+                    <strong>Status:</strong> <span class="badge ${badgeClass(app.status)}">${app.status}</span><br>
+                    <strong>History Notes:</strong> ${app.historyNotes || "No notes"}
+                </div>
+            `;
+        });
+    });
+}
+
+function saveHistory(id) {
+    const historyNotes = document.getElementById(`history-${id}`).value;
+    fetch(API + "/appointments/history/" + id, {
+        method: "PUT",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({ historyNotes })
+    })
+    .then(res => res.json())
+    .then(data => {
+        alert(data.message || data.error);
+        loadDoctorAppointments();
+    });
+}
+
+function loadRevisitSlots(appointmentId, doctorId) {
+    const date = document.getElementById(`revisit-date-${appointmentId}`).value;
+    const slotSelect = document.getElementById(`revisit-slot-${appointmentId}`);
+
+    slotSelect.innerHTML = '<option value="">Select Revisit Slot</option>';
+
+    if (!date) return;
+
+    fetch(API + "/appointments/doctor/slots/" + doctorId + "?date=" + encodeURIComponent(date))
+    .then(res => res.json())
+    .then(data => {
+        if (!data.slots || !data.slots.length) {
+            slotSelect.innerHTML = '<option value="">No Slots Available</option>';
+            return;
+        }
+
+        data.slots.forEach(slot => {
+            slotSelect.innerHTML += `<option value="${slot}">${slot}</option>`;
+        });
+    });
+}
+
+function scheduleRevisit(id) {
+    const date = document.getElementById(`revisit-date-${id}`).value;
+    const slot = document.getElementById(`revisit-slot-${id}`).value;
+
+    if (!date || !slot) {
+        alert("Select revisit date and slot");
+        return;
+    }
+
+    const time = convertAmpmTo24(slot);
+
+    fetch(API + "/appointments/revisit/" + id, {
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({ date, time })
+    })
+    .then(res => res.json())
+    .then(data => {
+        alert(data.message || data.error);
+        loadDoctorAppointments();
+    });
+}
+
+function loadAvailability() {
+    fetch(API + "/appointments/doctor/availability/" + user._id)
+    .then(res => res.json())
+    .then(data => {
+        const box = document.getElementById("availabilityList");
+        box.innerHTML = "<h4>Saved Availability</h4>";
+
+        if (!data.availability.length) {
+            box.innerHTML += "<p>No availability added.</p>";
+            return;
+        }
+
+        data.availability.forEach(item => {
+            box.innerHTML += `
+                <div class="appointment">
+                    <strong>${item.day}</strong><br>
+                    From: ${item.from}<br>
+                    To: ${item.to}<br>
+                    Slots: ${item.slots.join(", ")}<br>
+                    <button class="danger" onclick="deleteAvailability('${item.day}')">Delete ${item.day}</button>
+                </div>
+            `;
+        });
+    });
+}
+
+function addAvailability() {
+    const day = document.getElementById("day").value;
+    const from = document.getElementById("fromTime").value;
+    const to = document.getElementById("toTime").value;
+    const consultationSpeed = Number(document.getElementById("speed").value || 10);
+
+    if (!day || !from || !to) {
+        alert("Select day, from and to");
+        return;
+    }
+
+    fetch(API + "/appointments/doctor/availability/" + user._id, {
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({ day, from, to, consultationSpeed })
+    })
+    .then(res => res.json())
+    .then(data => {
+        alert(data.message || data.error);
+        loadAvailability();
+    });
+}
+
+function deleteAvailability(day) {
+    fetch(API + "/appointments/doctor/availability/" + user._id + "/" + day, {
+        method: "DELETE"
+    })
+    .then(res => res.json())
+    .then(data => {
+        alert(data.message || data.error);
+        loadAvailability();
+    });
+}
+
+function blockOneDate() {
+    const date = document.getElementById("blockDate").value;
+
+    if (!date) {
+        alert("Select a date");
+        return;
+    }
+
+    fetch(API + "/appointments/doctor/block-date/" + user._id, {
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({ date })
+    })
+    .then(res => res.json())
+    .then(data => alert(data.message || data.error));
+}
+
+function moveNext() {
+    fetch(API + "/appointments/next", { method: "PUT" })
+    .then(res => res.json())
+    .then(data => {
+        alert(data.message || data.error);
+        loadDoctorAppointments();
+        loadQueuePreview();
+    });
+}
+
+function loadQueuePreview() {
+    fetch(API + "/appointments/queue")
+    .then(res => res.json())
+    .then(data => {
+        document.getElementById("queuePreview").innerHTML = `
+            <p><strong>Current:</strong> ${data.current ? data.current.patientName + ' | Token ' + data.current.tokenNumber : 'No current patient'}</p>
+            <p><strong>Waiting Queue:</strong><br>${data.queue.length ? data.queue.map(q => `Token ${q.tokenNumber} - ${q.patientName}`).join('<br>') : 'Queue empty'}</p>
+        `;
+    });
+}
+
+loadDoctorAppointments();
+loadAvailability();
+loadQueuePreview();
+setInterval(loadQueuePreview, 5000);
+</script>
+</body>
+</html>

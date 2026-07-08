@@ -1,0 +1,188 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Doctor Register</title>
+<style>
+body{
+    font-family:Arial,sans-serif;
+    background:#e0f2fe;
+    margin:0;
+    padding:30px;
+}
+.card{
+    max-width:520px;
+    margin:40px auto;
+    background:#fff;
+    padding:24px;
+    border-radius:20px;
+    box-shadow:0 12px 30px rgba(0,0,0,.08);
+}
+input,button,select{
+    width:100%;
+    padding:12px;
+    margin:8px 0;
+    border-radius:10px;
+    font-size:15px;
+    box-sizing:border-box;
+}
+input,select{
+    border:1px solid #cbd5e1;
+}
+button{
+    border:none;
+    background:#16a34a;
+    color:#fff;
+    cursor:pointer;
+}
+button:hover{
+    background:#15803d;
+}
+a{
+    display:block;
+    text-align:center;
+    margin-top:10px;
+}
+.checkbox-box{
+    border:1px solid #cbd5e1;
+    border-radius:10px;
+    padding:12px;
+    max-height:220px;
+    overflow:auto;
+    margin:8px 0;
+}
+.checkbox-item{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    margin-bottom:8px;
+}
+.checkbox-item input{
+    width:auto;
+    margin:0;
+}
+</style>
+</head>
+<body>
+<div class="card">
+    <h2 style="text-align:center">Doctor Register</h2>
+
+    <input type="text" id="name" placeholder="Doctor Name">
+    <input type="email" id="email" placeholder="Doctor Email">
+    <input type="password" id="password" placeholder="Password">
+
+    <label>Date of Birth</label>
+    <input type="date" id="dob" onchange="fillAge()">
+
+    <label>Age</label>
+    <input type="number" id="age" placeholder="Age" readonly>
+
+    <label>Gender</label>
+    <select id="gender">
+        <option value="">Select Gender</option>
+        <option>Male</option>
+        <option>Female</option>
+        <option>Other</option>
+    </select>
+
+    <label><strong>Select Specialization(s)</strong></label>
+    <div id="specializationBox" class="checkbox-box"></div>
+
+    <input type="number" id="speed" placeholder="Consultation Speed in minutes">
+
+    <button onclick="registerDoctor()">Register</button>
+    <a href="role-register.html">Back</a>
+</div>
+
+<script>
+const API = "http://localhost:3000";
+
+function calculateAge(dob) {
+    const birthDate = new Date(dob);
+    const today = new Date();
+
+    let age = today.getFullYear() - birthDate.getFullYear();
+    const monthDiff = today.getMonth() - birthDate.getMonth();
+
+    if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
+        age--;
+    }
+
+    return age < 0 ? 0 : age;
+}
+
+function fillAge() {
+    const dob = document.getElementById("dob").value;
+    document.getElementById("age").value = dob ? calculateAge(dob) : "";
+}
+
+function loadSpecializations() {
+    fetch(API + "/auth/specializations")
+    .then(res => res.json())
+    .then(data => {
+        const box = document.getElementById("specializationBox");
+        box.innerHTML = "";
+        data.forEach(item => {
+            box.innerHTML += `
+                <label class="checkbox-item">
+                    <input type="checkbox" name="specialization" value="${item}">
+                    <span>${item}</span>
+                </label>
+            `;
+        });
+    });
+}
+
+function getSelectedSpecializations() {
+    return [...document.querySelectorAll('input[name="specialization"]:checked')].map(el => el.value);
+}
+
+function registerDoctor() {
+    const name = document.getElementById("name").value.trim();
+    const email = document.getElementById("email").value.trim();
+    const password = document.getElementById("password").value.trim();
+    const dob = document.getElementById("dob").value;
+    const age = document.getElementById("age").value;
+    const gender = document.getElementById("gender").value;
+    const speed = document.getElementById("speed").value.trim();
+    const specializations = getSelectedSpecializations();
+
+    if (!name || !email || !password || !dob || !age || !gender || !speed || specializations.length === 0) {
+        alert("Please fill all fields");
+        return;
+    }
+
+    fetch(API + "/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+            name,
+            email,
+            password,
+            role: "doctor",
+            dob,
+            age: Number(age),
+            gender,
+            specialization: specializations,
+            consultationSpeed: Number(speed)
+        })
+    })
+    .then(res => res.json())
+    .then(data => {
+        alert(data.message || data.error);
+        if (!data.error) {
+            window.location.href = "doctor-login.html";
+        }
+    })
+    .catch(err => {
+        alert("Registration failed");
+        console.log(err);
+    });
+}
+
+loadSpecializations();
+</script>
+</body>
+</html>

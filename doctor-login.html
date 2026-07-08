@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Doctor Login</title>
+<style>
+body{font-family:Arial,sans-serif;background:#eff6ff;margin:0;padding:30px}
+.card{max-width:430px;margin:60px auto;background:#fff;padding:24px;border-radius:20px;box-shadow:0 12px 30px rgba(0,0,0,.08)}
+input,button{width:100%;padding:12px;margin:8px 0;border-radius:10px;font-size:15px}
+input{border:1px solid #cbd5e1}
+button{border:none;background:#16a34a;color:#fff;cursor:pointer}
+button:hover{background:#15803d}
+a{display:block;text-align:center;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="card">
+    <h2 style="text-align:center">Doctor Login</h2>
+    <input type="email" id="email" placeholder="Doctor Email">
+    <input type="password" id="password" placeholder="Password">
+    <button onclick="loginDoctor()">Login</button>
+    <a href="role-select.html">Back</a>
+</div>
+
+<script>
+const API = "http://localhost:3000";
+
+function loginDoctor() {
+    fetch(API + "/auth/login", {
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({
+            email: document.getElementById("email").value,
+            password: document.getElementById("password").value
+        })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.error) return alert(data.error);
+        if (data.data.role !== "doctor") return alert("This is not a doctor account");
+        localStorage.setItem("user", JSON.stringify(data.data));
+        window.location.href = "doctor-dashboard.html";
+    });
+}
+</script>
+</body>
+</html>

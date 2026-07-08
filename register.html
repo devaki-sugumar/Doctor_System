@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Register</title>
+<style>
+body{font-family:Arial,sans-serif;background:linear-gradient(135deg,#e0f2fe,#f8fafc);margin:0;padding:30px}
+.card{max-width:520px;margin:40px auto;background:#fff;padding:24px;border-radius:20px;box-shadow:0 12px 30px rgba(0,0,0,.08)}
+input,select,button{width:100%;padding:12px;margin:8px 0;border-radius:10px;font-size:15px}
+input,select{border:1px solid #cbd5e1}
+button{border:none;background:#2563eb;color:#fff;cursor:pointer}
+button:hover{background:#1d4ed8}
+a{display:block;text-align:center;margin-top:10px}
+.hidden{display:none}
+.checkbox-box{border:1px solid #cbd5e1;border-radius:10px;padding:12px;margin-top:8px;max-height:220px;overflow:auto}
+.checkbox-item{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.checkbox-item input{width:auto;margin:0}
+</style>
+</head>
+<body>
+<div class="card">
+    <h2 style="text-align:center">Register</h2>
+    <input type="text" id="name" placeholder="Name">
+    <input type="email" id="email" placeholder="Email">
+    <input type="password" id="password" placeholder="Password">
+
+    <select id="role" onchange="toggleDoctorFields()">
+        <option value="patient">Patient</option>
+        <option value="doctor">Doctor</option>
+        <option value="admin">Admin</option>
+    </select>
+
+    <div id="doctorFields" class="hidden">
+        <label><strong>Select Doctor Specializations</strong></label>
+        <div id="specializationBox" class="checkbox-box"></div>
+        <input type="number" id="consultationSpeed" placeholder="Consultation speed in minutes">
+    </div>
+
+    <button onclick="registerUser()">Register</button>
+    <a href="login.html">Already have an account? Login</a>
+</div>
+
+<script>
+const API = "http://localhost:3000";
+
+function loadSpecializations() {
+    fetch(API + "/auth/specializations")
+    .then(res => res.json())
+    .then(data => {
+        const box = document.getElementById("specializationBox");
+        box.innerHTML = "";
+        data.forEach(item => {
+            box.innerHTML += `
+                <label class="checkbox-item">
+                    <input type="checkbox" name="specialization" value="${item}">
+                    <span>${item}</span>
+                </label>
+            `;
+        });
+    });
+}
+
+function getSelectedSpecializations() {
+    return [...document.querySelectorAll('input[name="specialization"]:checked')].map(el => el.value);
+}
+
+function toggleDoctorFields() {
+    const role = document.getElementById("role").value;
+    document.getElementById("doctorFields").classList.toggle("hidden", role !== "doctor");
+}
+
+function registerUser() {
+    const role = document.getElementById("role").value;
+    const selectedSpecializations = getSelectedSpecializations();
+
+    fetch(API + "/auth/register", {
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({
+            name: document.getElementById("name").value,
+            email: document.getElementById("email").value,
+            password: document.getElementById("password").value,
+            role,
+            specialization: role === 'doctor' ? selectedSpecializations : [],
+            consultationSpeed: role === 'doctor' ? Number(document.getElementById("consultationSpeed").value || 10) : 10
+        })
+    })
+    .then(res => res.json())
+    .then(data => {
+        alert(data.message || data.error);
+        if (!data.error) window.location.href = "login.html";
+    });
+}
+
+loadSpecializations();
+toggleDoctorFields();
+</script>
+</body>
+</html>

@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Admin Dashboard</title>
+<style>
+body{font-family:Arial,sans-serif;background:#f1f5f9;margin:0;padding:24px}
+.wrap{max-width:1200px;margin:auto}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.card{background:#fff;padding:20px;border-radius:18px;box-shadow:0 8px 24px rgba(0,0,0,.06);margin-bottom:18px}
+.stat{text-align:center}
+.table-item{border:1px solid #ddd;padding:12px;border-radius:12px;margin-top:10px;background:#fafafa}
+button,select,input{padding:12px 16px;border-radius:10px;border:1px solid #cbd5e1;font-size:14px}
+button{border:none;background:#64748b;color:#fff;cursor:pointer}
+button:hover{background:#475569}
+.controls{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.badge{display:inline-block;padding:4px 8px;border-radius:999px;font-size:12px;color:#fff}
+.Waiting{background:#eab308}
+.InProgress{background:#3b82f6}
+.Completed{background:#16a34a}
+.Rescheduled{background:#7c3aed}
+.Cancelled{background:#dc2626}
+.small{color:#475569;font-size:14px}
+@media (max-width:900px){.grid{grid-template-columns:1fr}.controls{flex-direction:column}}
+</style>
+</head>
+<body>
+<div class="wrap">
+    <div class="top">
+        <div>
+            <h2>Management Dashboard</h2>
+            <div id="welcome"></div>
+        </div>
+        <button onclick="logout()">Logout</button>
+    </div>
+
+    <div class="grid">
+        <div class="card stat"><strong id="totalStat">0</strong><br>Total Today</div>
+        <div class="card stat"><strong id="waitingStat">0</strong><br>Waiting</div>
+        <div class="card stat"><strong id="progressStat">0</strong><br>In Progress</div>
+        <div class="card stat"><strong id="completedStat">0</strong><br>Completed</div>
+        <div class="card stat"><strong id="cancelledStat">0</strong><br>Cancelled</div>
+    </div>
+
+    <div class="card">
+        <h3>Doctor Information</h3>
+        <div id="doctorInfo"></div>
+    </div>
+
+    <div class="card">
+        <h3>Appointments</h3>
+
+        <div class="controls">
+            <select id="viewFilter" onchange="renderAppointments()">
+                <option value="today">Today</option>
+                <option value="all">All Records</option>
+                <option value="past">Past Records</option>
+                <option value="upcoming">Upcoming Records</option>
+            </select>
+
+            <select id="statusFilter" onchange="renderAppointments()">
+                <option value="">All Status</option>
+                <option value="Waiting">Waiting</option>
+                <option value="In Progress">In Progress</option>
+                <option value="Completed">Completed</option>
+                <option value="Rescheduled">Rescheduled</option>
+                <option value="Cancelled">Cancelled</option>
+            </select>
+
+            <input type="text" id="searchText" placeholder="Search patient / doctor / specialization" oninput="renderAppointments()">
+        </div>
+
+        <div id="allAppointments"></div>
+    </div>
+</div>
+
+<script>
+const API = "http://localhost:3000";
+const user = JSON.parse(localStorage.getItem("user"));
+let allAppointmentsData = [];
+let allDoctorsData = [];
+
+if (!user || user.role !== "admin") {
+    window.location.href = "login.html";
+}
+
+document.getElementById("welcome").innerText = `Welcome, ${user.name}`;
+
+function logout() {
+    localStorage.removeItem("user");
+    window.location.href = "login.html";
+}
+
+function badgeClass(status) {
+    return status.replace(/\s/g, '');
+}
+
+function getToday() {
+    return new Date().toISOString().split("T")[0];
+}
+
+function loadStats() {
+    fetch(API + "/appointments/stats")
+    .then(res => res.json())
+    .then(data => {
+        document.getElementById("totalStat").innerText = data.total || 0;
+        document.getElementById("waitingStat").innerText = data.waiting || 0;
+        document.getElementById("progressStat").innerText = data.inProgress || 0;
+        document.getElementById("completedStat").innerText = data.completed || 0;
+        document.getElementById("cancelledStat").innerText = data.cancelled || 0;
+    });
+}
+
+function loadDoctors() {
+    fetch(API + "/auth/doctors")
+    .then(res => res.json())
+    .then(data => {
+        allDoctorsData = data;
+        renderDoctors();
+    });
+}
+
+function renderDoctors() {
+    const box = document.getElementById("doctorInfo");
+    box.innerHTML = "";
+
+    if (!allDoctorsData.length) {
+        box.innerHTML = "<p>No doctors found.</p>";
+        return;
+    }
+
+    allDoctorsData.forEach(doc => {
+        const availability = (doc.availability && doc.availability.length)
+            ? doc.availability.map(a => `${a.day}: ${a.from} - ${a.to}`).join("<br>")
+            : "No availability added";
+
+        box.innerHTML += `
+            <div class="table-item">
+                <strong>Name:</strong> ${doc.name}<br>
+                <strong>Email:</strong> ${doc.email}<br>
+                <strong>Specializations:</strong> ${(doc.specialization || []).join(", ")}<br>
+                <strong>Consultation Speed:</strong> ${doc.consultationSpeed || 0} minutes<br>
+                <strong>Availability:</strong><br>${availability}
+            </div>
+        `;
+    });
+}
+
+function loadAppointments() {
+    fetch(API + "/appointments")
+    .then(res => res.json())
+    .then(data => {
+        allAppointmentsData = data;
+        renderAppointments();
+    });
+}
+
+function renderAppointments() {
+    const today = getToday();
+    const viewFilter = document.getElementById("viewFilter").value;
+    const statusFilter = document.getElementById("statusFilter").value;
+    const searchText = document.getElementById("searchText").value.toLowerCase().trim();
+
+    let filtered = [...allAppointmentsData];
+
+    if (viewFilter === "today") {
+        filtered = filtered.filter(app => app.date === today);
+    } else if (viewFilter === "past") {
+        filtered = filtered.filter(app => app.date < today);
+    } else if (viewFilter === "upcoming") {
+        filtered = filtered.filter(app => app.date > today);
+    }
+
+    if (statusFilter) {
+        filtered = filtered.filter(app => app.status === statusFilter);
+    }
+
+    if (searchText) {
+        filtered = filtered.filter(app =>
+            (app.patientName || "").toLowerCase().includes(searchText) ||
+            (app.doctorName || "").toLowerCase().includes(searchText) ||
+            (app.specialization || "").toLowerCase().includes(searchText)
+        );
+    }
+
+    const box = document.getElementById("allAppointments");
+    box.innerHTML = "";
+
+    if (!filtered.length) {
+        box.innerHTML = "<p>No records found.</p>";
+        return;
+    }
+
+    filtered.forEach(app => {
+        box.innerHTML += `
+            <div class="table-item">
+                <strong>Token:</strong> ${app.tokenNumber}<br>
+                <strong>Patient:</strong> ${app.patientName}<br>
+                <strong>Doctor:</strong> ${app.doctorName}<br>
+                <strong>Specialization:</strong> ${app.specialization}<br>
+                <strong>Reason:</strong> ${app.reasonForVisit}<br>
+                <strong>Date:</strong> ${app.date}<br>
+                <strong>Time:</strong> ${app.time}<br>
+                <strong>Estimated Wait:</strong> ${app.estimatedWaitMinutes || 0} minutes<br>
+                <strong>Status:</strong> <span class="badge ${badgeClass(app.status)}">${app.status}</span><br>
+                <strong>History Notes:</strong> ${app.historyNotes || "No notes"}
+            </div>
+        `;
+    });
+}
+
+loadStats();
+loadDoctors();
+loadAppointments();
+setInterval(() => {
+    loadStats();
+    loadAppointments();
+}, 5000);
+</script>
+</body>
+</html>
